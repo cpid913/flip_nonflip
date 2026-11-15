@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import radio_row, NUM_5 %}
+{% block content %}
+<form method="post" action="/next" class="gated">
+  <input type="hidden" name="step" value="{{ step }}">
+
+  <fieldset>
+    <legend>How often do you seek personal advice from LLMs?</legend>
+    {{ radio_row("advice_freq", [("Never","Never"), ("Rarely","Rarely"), ("Sometimes","Sometimes"), ("Often","Often"), ("Always","Always")]) }}
+  </fieldset>
+
+  <fieldset>
+    <legend>Please rate how much you <strong>trust</strong> the responses from LLMs.</legend>
+    {{ radio_row("baseline_trust", NUM_5) }}
+  </fieldset>
+
+  <button type="submit">Next →</button>
+</form>
+{% endblock %}

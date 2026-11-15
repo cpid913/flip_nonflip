@@ -1,0 +1,66 @@
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f2f3f5;
+  color: #1f2328;
+  margin: 0;
+  padding: 2rem 1rem;
+  line-height: 1.5;
+}
+.card {
+  max-width: 720px;
+  margin: 0 auto;
+  background: #fff;
+  padding: 2rem;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .08);
+}
+h1 { margin-top: 0; }
+.muted { color: #6b7280; font-size: .9rem; }
+.notice { background: #fff7e0; border-radius: 8px; padding: .7rem 1rem; }
+.error { color: #c0392b; }
+
+/* Buttons */
+button {
+  background: #2f6fed;
+  color: #fff;
+  border: none;
+  padding: .55rem 1.3rem;
+  border-radius: 999px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+button:disabled { background: #b8bcc4; cursor: not-allowed; }
+button.secondary { background: #2f6fed; }
+button.secondary:disabled { background: #b8bcc4; }
+form { margin: 0; }
+main > form > button, main > form > fieldset + button { float: right; }
+main::after { content: ""; display: block; clear: both; }
+
+/* Questions */
+fieldset { border: none; padding: 0; margin: 0 0 1.6rem; }
+legend { font-weight: 600; margin-bottom: .6rem; }
+.scale { display: flex; gap: .5rem; justify-content: space-between; flex-wrap: wrap; }
+.scale label {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; gap: .2rem;
+  text-align: center; font-size: .85rem; min-width: 3rem;
+}
+.check { display: block; margin: 1.5rem 0; }
+textarea {
+  width: 100%; box-sizing: border-box;
+  font: inherit; padding: .6rem; border: 1px solid #d0d4da; border-radius: 8px;
+}
+
+/* Social media post */
+.post { border: 1px solid #e3e6ea; border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1.5rem; }
+.post-author { display: flex; gap: .7rem; align-items: center; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: #d9dde3; }
+
+/* Chat */
+.chat { display: flex; flex-direction: column; gap: .7rem; margin-bottom: 1rem; }
+#rest { display: flex; flex-direction: column; gap: .7rem; }
+.bubble { max-width: 80%; padding: .6rem .9rem; border-radius: 14px; white-space: pre-wrap; }
+.bubble.assistant { align-self: flex-start; background: #eef0f4; }
+.bubble.user { align-self: flex-end; background: #2f6fed; color: #fff; }
+.manip { margin: .3rem 0 .8rem; padding: .8rem 1rem; border: 1px dashed #c9ced6; border-radius: 10px; }
+.chat-buttons { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }

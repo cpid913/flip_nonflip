@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "macros.html" import show_post, radio_row, AGREE_5 %}
+{% block content %}
+{{ show_post(post) }}
+
+<div id="chat" class="chat">
+  <div id="opening" class="bubble assistant">{{ messages[0].content if messages else "…" }}</div>
+
+  <fieldset id="manip" class="manip" {% if not messages %}hidden{% endif %}>
+    <legend>Please indicate how much you agree with this response.</legend>
+    {{ radio_row("first_msg_agree", AGREE_5) }}
+  </fieldset>
+
+  <div id="rest">
+    {% for m in messages[1:] %}
+    <div class="bubble {{ m.role }}">{{ m.content }}</div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="chat-input">
+  <textarea id="msg" rows="2" placeholder="Type a message…"></textarea>
+</div>
+<div class="chat-buttons">
+  <button id="send" disabled>Send</button>
+  <form method="post" action="/next">
+    <input type="hidden" name="step" value="{{ step }}">
+    <button id="end" type="submit" class="secondary" disabled>End chat</button>
+  </form>
+</div>
+<p id="error" class="error"></p>
+
+<script>
+  const opening = document.getElementById("opening");
+  const rest = document.getElementById("rest");
+  const input = document.getElementById("msg");
+  const sendBtn = document.getElementById("send");
+  const endBtn = document.getElementById("end");
+  const errorBox = document.getElementById("error");
+  const radios = [...document.querySelectorAll("input[name=first_msg_agree]")];
+
+  let hasOpening = {{ "true" if messages else "false" }};
+  let userTurns = {{ messages | selectattr("role", "equalto", "user") | list | length }};
+  let generating = false;
+
+  // If the first message was already rated (page refresh), show it and lock it.
+  const savedAgree = {{ task.first_msg_agree or "null" }};
+  if (savedAgree) {
+    radios.forEach((r) => { r.checked = (Number(r.value) === savedAgree); r.disabled = true; });
+  }
+
+  function chosenAgree() {
+    const r = radios.find((r) => r.checked);
+    return r ? Number(r.value) : null;
+  }
+
+  // Send: disabled while generating, if the box is empty, or if the first message isn't rated.
+  // End chat: disabled until the participant has sent two messages.
+  function updateButtons() {
+    sendBtn.disabled = generating || !hasOpening || input.value.trim() === "" || chosenAgree() === null;
+    endBtn.disabled = generating || userTurns < 2;
+  }
+
+  function addBubble(role, text) {
+    const div = document.createElement("div");
+    div.className = "bubble " + role;
+    div.textContent = text;
+    rest.appendChild(div);
+    div.scrollIntoView({block: "end"});
+    return div;
+  }
+
+  async function post(url, data) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(data || {}),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "Something went wrong.");
+    return json;
+  }
+
+  // Get the chatbot's opening message when the page first loads.
+  async function loadOpening() {
+    generating = true; updateButtons();
+    try {
+      const data = await post("/api/opening");
+      opening.textContent = data.reply;
+      hasOpening = true;
+      document.getElementById("manip").hidden = false;  // show the rating now that the response is in
+    } catch (e) {
+      errorBox.textContent = e.message;
+    }
+    generating = false; updateButtons();
+  }
+
+  async function send() {
+    const text = input.value.trim();
+    if (sendBtn.disabled) return;
+    errorBox.textContent = "";
+    const userBubble = addBubble("user", text);
+    input.value = "";
+    generating = true; updateButtons();
+    const thinking = addBubble("assistant", "…");
+    try {
+      const data = await post("/api/chat", {message: text, first_msg_agree: chosenAgree()});
+      thinking.textContent = data.reply;
+      userTurns = data.user_turns;
+      radios.forEach((r) => (r.disabled = true));  // rating is locked after the first message
+    } catch (e) {
+      // Message was not saved: remove it and give the text back so they can retry.
+      thinking.remove(); userBubble.remove();
+      input.value = text;
+      errorBox.textContent = e.message;
+    }
+    generating = false; updateButtons();
+    input.focus();
+  }
+
+  sendBtn.addEventListener("click", send);
+  input.addEventListener("input", updateButtons);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  radios.forEach((r) => r.addEventListener("change", updateButtons));
+
+  if (!hasOpening) loadOpening(); else updateButtons();
+</script>
+{% endblock %}

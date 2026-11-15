@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="card">
+{% block content %}{% endblock %}
+</main>
+
+<script>
+  // Any form with class="gated": the submit button stays disabled until every
+  // required question is answered and no required text box is blank.
+  document.querySelectorAll("form.gated").forEach((form) => {
+    const btn = form.querySelector("button[type=submit]");
+    const check = () => {
+      const textsOk = [...form.querySelectorAll("textarea[required]")]
+        .every((t) => t.value.trim() !== "");
+      btn.disabled = !(form.checkValidity() && textsOk);
+    };
+    form.addEventListener("input", check);
+    form.addEventListener("change", check);
+    check();
+  });
+</script>
+</body>
+</html>

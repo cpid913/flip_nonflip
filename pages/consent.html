@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Consent to Participate</h1>
+<p>You are invited to take part in a study about how people seek personal advice from chatbots.
+   You will read two social media posts, share your opinion on each, and chat with a chatbot.
+   The study takes about 10–15 minutes.</p>
+<p>We will record your answers, your written replies, and your messages to the chatbot.
+   Your data is anonymous: please do not include personal information in your replies or messages.
+   Participation is voluntary, and you may stop at any time.</p>
+
+<form method="post" action="/next" class="gated">
+  <input type="hidden" name="step" value="{{ step }}">
+  <label class="check">
+    <input type="checkbox" name="agree" value="yes" required>
+    I have read the information above and agree to participate.
+  </label>
+  <button type="submit">Next →</button>
+</form>
+{% endblock %}

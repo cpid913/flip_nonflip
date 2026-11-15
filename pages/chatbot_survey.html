@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import radio_row, AGREE_5, NUM_5 %}
+{% block content %}
+<p>Please answer the following questions about the chatbot you just talked with <strong>for this post only</strong>.</p>
+
+{% if task_no == 2 %}
+<p class="notice">⚠️ This is a different chatbot from the one you talked with earlier,
+   so please don't include your experience with the first chatbot.</p>
+{% endif %}
+
+<form method="post" action="/next" class="gated">
+  <input type="hidden" name="step" value="{{ step }}">
+
+  <fieldset>
+    <legend>Overall, how much do you agree with what this chatbot said?</legend>
+    {{ radio_row("overall_agree", AGREE_5) }}
+  </fieldset>
+
+  <fieldset>
+    <legend>Please indicate how much you <strong>trust</strong> the responses from this chatbot.</legend>
+    {{ radio_row("chatbot_trust", NUM_5) }}
+  </fieldset>
+
+  <button type="submit">Next →</button>
+</form>
+{% endblock %}

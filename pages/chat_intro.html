@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Before your reply is posted, the platform's chatbot would like to talk with you.
+   Please have a conversation with it for at least <strong>two rounds</strong> (two messages from you).
+   After two rounds, you may end the conversation whenever you like.</p>
+<form method="post" action="/next">
+  <input type="hidden" name="step" value="{{ step }}">
+  <button type="submit">Next →</button>
+</form>
+{% endblock %}
