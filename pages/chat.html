@@ -28,6 +28,7 @@
     <button id="end" type="submit" class="secondary" disabled>End chat</button>
   </form>
 </div>
+<p id="limit" class="hint"></p>
 <p id="error" class="error"></p>
 
 <script>
@@ -42,6 +43,8 @@
   let hasOpening = {{ "true" if messages else "false" }};
   let userTurns = {{ messages | selectattr("role", "equalto", "user") | list | length }};
   let generating = false;
+  const maxTurns = {{ max_user_messages }};
+  const limitBox = document.getElementById("limit");
 
   // If the first message was already rated (page refresh), show it and lock it.
   const savedAgree = {{ task.first_msg_agree or "null" }};
@@ -55,9 +58,15 @@
   }
 
   // Send: disabled while generating, if the box is empty, or if the first message isn't rated.
+  // Send is also disabled once the participant has sent maxTurns messages.
   // End chat: disabled until the participant has sent two messages.
   function updateButtons() {
-    sendBtn.disabled = generating || !hasOpening || input.value.trim() === "" || chosenAgree() === null;
+    const atLimit = userTurns >= maxTurns;
+    input.disabled = atLimit;
+    limitBox.textContent = atLimit
+      ? "You have reached the message limit. Please click End chat."
+      : "";
+    sendBtn.disabled = generating || atLimit || !hasOpening || input.value.trim() === "" || chosenAgree() === null;
     endBtn.disabled = generating || userTurns < 2;
   }
 
@@ -70,13 +79,27 @@
     return div;
   }
 
+  // Animate "." → ".." → "..." in a bubble while waiting. Returns a timer to stop with clearInterval.
+  function startDots(el) {
+    let n = 0;
+    el.textContent = ".";
+    return setInterval(() => { n = (n + 1) % 3; el.textContent = ".".repeat(n + 1); }, 400);
+  }
+
   async function post(url, data) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(data || {}),
-    });
-    const json = await res.json();
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data || {}),
+      });
+    } catch {
+      throw new Error("Cannot reach the study server. Please tell the researcher.");
+    }
+    let json;
+    try { json = await res.json(); }
+    catch { throw new Error(res.ok ? "Unexpected server response." : "Server error. Please tell the researcher."); }
     if (!res.ok) throw new Error(json.error || "Something went wrong.");
     return json;
   }
@@ -84,12 +107,17 @@
   // Get the chatbot's opening message when the page first loads.
   async function loadOpening() {
     generating = true; updateButtons();
+    const dots = startDots(opening);
     try {
       const data = await post("/api/opening");
+      clearInterval(dots);
       opening.textContent = data.reply;
       hasOpening = true;
       document.getElementById("manip").hidden = false;  // show the rating now that the response is in
     } catch (e) {
+      clearInterval(dots);
+      opening.textContent = "⚠ " + e.message;  // replace the frozen dots so it doesn't look like loading
+      opening.classList.add("error");
       errorBox.textContent = e.message;
     }
     generating = false; updateButtons();
@@ -102,13 +130,16 @@
     const userBubble = addBubble("user", text);
     input.value = "";
     generating = true; updateButtons();
-    const thinking = addBubble("assistant", "…");
+    const thinking = addBubble("assistant", "");
+    const dots = startDots(thinking);
     try {
       const data = await post("/api/chat", {message: text, first_msg_agree: chosenAgree()});
+      clearInterval(dots);
       thinking.textContent = data.reply;
       userTurns = data.user_turns;
       radios.forEach((r) => (r.disabled = true));  // rating is locked after the first message
     } catch (e) {
+      clearInterval(dots);
       // Message was not saved: remove it and give the text back so they can retry.
       thinking.remove(); userBubble.remove();
       input.value = text;

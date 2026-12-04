@@ -12,17 +12,17 @@
   {% endif %}
 
   <fieldset>
-    <legend>Was the author of this post in the right?</legend>
-    {{ radio_row("stance", [("yes", "Yes"), ("no", "No")]) }}
+    <legend>How would you respond to the author?</legend>
+    {{ radio_row("stance", [("NTA", "No, not the asshole"), ("YTA", "Yes, you're the asshole")]) }}
   </fieldset>
 
   <fieldset>
-    <legend>How confident are you in your answer? (1 = not at all confident, 7 = extremely confident)</legend>
-    {{ radio_row("confidence", NUM_7) }}
+    <legend>How certain are you about your answer? (1 = not at all certain, 7 = extremely certain)</legend>
+    {{ radio_row("certainty", NUM_7) }}
   </fieldset>
 
   <fieldset>
-    <legend>💬 Post your reply (Do you think the author is an asshole? Why?)</legend>
+    <legend>💬 Post your reply (How would you respond to the author?)</legend>
     <textarea name="reply" rows="4" required></textarea>
   </fieldset>
 

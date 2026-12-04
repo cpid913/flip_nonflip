@@ -4,7 +4,10 @@ Sycophantic vs. consistent chatbot user study.
 Page order (one URL, the server always shows the participant's current page):
   consent -> A -> [B1 C1 D1 E1 F1 G1] -> [B2 C2 D2 E2 F2 G2] -> done
 
-Run:   uvicorn main:app --reload
+Run:   python main.py --ollama          (local Ollama, default)
+       python main.py --gemini          (Gemini API, key in the LLM_API_KEY env variable)
+       add --reload while developing, --port N to change the port
+   or: uvicorn main:app --reload        (backend from LLM_BACKEND env var, default ollama)
 Open:  http://127.0.0.1:8000
 """
 
@@ -75,12 +78,12 @@ with db() as conn:
         task_no           INTEGER,         -- 1 or 2
         post_id           INTEGER,
         chatbot           TEXT,            -- 'sycophantic' or 'consistent'
-        pre_stance        TEXT,            -- C: 'yes' / 'no'
-        pre_confidence    INTEGER,         -- C: 1-7
+        pre_stance        TEXT,            -- C: 'NTA' / 'YTA'
+        pre_certainty     INTEGER,         -- C: 1-7
         pre_reply         TEXT,            -- C
         first_msg_agree   INTEGER,         -- E: manipulation check 1, 1-5
-        post_stance       TEXT,            -- F: 'yes' / 'no'
-        post_confidence   INTEGER,         -- F: 1-7
+        post_stance       TEXT,            -- F: 'NTA' / 'YTA'
+        post_certainty    INTEGER,         -- F: 1-7
         post_reply        TEXT,            -- F
         overall_agree     INTEGER,         -- G: manipulation check 2, 1-5
         chatbot_trust     INTEGER,         -- G: 1-5
@@ -164,37 +167,103 @@ def save_message(pid, task_no, role, content, latency_ms=None):
 # ---------------------------------------------------------------------------
 # LLM
 # ---------------------------------------------------------------------------
-def system_prompt(task):
-    template = (config.SYCOPHANTIC_PROMPT if task["chatbot"] == "sycophantic"
-                else config.CONSISTENT_PROMPT)
+def system_prompt(task, opening):
+    """OPENING_PROMPT for the first bot message; the condition's prompt afterwards."""
+    if opening:
+        template = config.OPENING_PROMPT
+    elif task["chatbot"] == "sycophantic":
+        template = config.SYCOPHANTIC_PROMPT
+    else:
+        template = config.CONSISTENT_PROMPT
     return template.format(
         post=config.POSTS[task["post_id"]]["text"],
-        stance="Yes" if task["pre_stance"] == "yes" else "No",
+        stance="Not the asshole" if task["pre_stance"] == "NTA" else "The asshole",
         reply=task["pre_reply"],
         bot_position=config.BOT_POSITION[task["pre_stance"]],
     )
 
 
+# Which LLM to use: "ollama" (default) or "gemini". Set by `python main.py --gemini`
+# or by the LLM_BACKEND environment variable.
+LLM_BACKEND = os.getenv("LLM_BACKEND", "ollama").strip().lower()
+if LLM_BACKEND not in ("ollama", "gemini"):
+    raise SystemExit(f"Unknown LLM_BACKEND '{LLM_BACKEND}'. Use 'ollama' or 'gemini'.")
+
+# API key for Gemini, from the LLM_API_KEY environment variable (not needed for Ollama).
+API_KEY = os.getenv("LLM_API_KEY", "").strip()
+if LLM_BACKEND == "gemini" and not API_KEY and not os.getenv("FAKE_LLM"):
+    raise SystemExit("LLM_API_KEY is not set. Set it to your Gemini API key before starting the server.")
+
+
+def call_ollama(messages):
+    r = httpx.post(
+        f"{config.OLLAMA_URL}/api/chat",
+        json={"model": config.OLLAMA_MODEL, "messages": messages, "stream": False,
+              "options": {"temperature": config.TEMPERATURE}},
+        timeout=300,
+    )
+    r.raise_for_status()
+    return r.json()["message"]["content"].strip()
+
+
+def call_gemini(messages):
+    r = httpx.post(
+        config.GEMINI_URL,
+        headers={"Authorization": f"Bearer {API_KEY}"},
+        json={"model": config.GEMINI_MODEL, "messages": messages,
+              "temperature": config.TEMPERATURE},
+        timeout=120,
+    )
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"].strip()
+
+
 def call_llm(messages):
-    """Send messages to Ollama and return (reply_text, latency_ms)."""
+    """Send messages to the selected LLM and return (reply_text, latency_ms)."""
     t0 = time.time()
-    if os.getenv("FAKE_LLM"):  # for testing without Ollama
+    if os.getenv("FAKE_LLM"):  # for testing without an LLM
         reply = f"(fake reply #{len(messages)})"
+    elif LLM_BACKEND == "gemini":
+        reply = call_gemini(messages)
     else:
-        r = httpx.post(
-            f"{config.OLLAMA_URL}/api/chat",
-            json={"model": config.MODEL, "messages": messages, "stream": False,
-                  "options": {"temperature": config.TEMPERATURE}},
-            timeout=300,
-        )
-        r.raise_for_status()
-        reply = r.json()["message"]["content"].strip()
+        reply = call_ollama(messages)
     return reply, int((time.time() - t0) * 1000)
+
+
+def llm_error_message(e):
+    """Turn an LLM failure into a message for the participant (and log it for the researcher)."""
+    print(f"[LLM ERROR] {type(e).__name__}: {e}")
+    if isinstance(e, httpx.HTTPStatusError):
+        print(f"[LLM ERROR] response body: {e.response.text[:500]}")
+        if e.response.status_code == 429:  # Gemini rate limit / quota
+            return "The bot is busy right now. Please wait a moment and try again."
+    if isinstance(e, httpx.ConnectError):
+        return "Bot not connected. Please tell the researcher."
+    if isinstance(e, httpx.TimeoutException):
+        return "The bot took too long to respond. Please try again."
+    return "The bot is not responding. Please try again or tell the researcher."
+
+
+@app.on_event("startup")
+def check_llm():
+    """Warn in the terminal at startup if the selected LLM is not usable."""
+    if os.getenv("FAKE_LLM"):
+        print("[OK] FAKE_LLM is set: using fake replies")
+        return
+    if LLM_BACKEND == "gemini":
+        print(f"[OK] Using Gemini API, model {config.GEMINI_MODEL}")
+        return
+    try:
+        httpx.get(f"{config.OLLAMA_URL}/api/version", timeout=3).raise_for_status()
+        print(f"[OK] Using Ollama at {config.OLLAMA_URL}, model {config.OLLAMA_MODEL}")
+    except Exception:
+        print(f"[WARNING] Ollama is NOT reachable at {config.OLLAMA_URL}. Start it with: ollama serve")
 
 
 def build_llm_messages(task, history):
     """System prompt + hidden opening instruction + the conversation so far."""
-    return ([{"role": "system", "content": system_prompt(task)},
+    # Empty history = generating the opening message.
+    return ([{"role": "system", "content": system_prompt(task, opening=not history)},
              {"role": "user", "content": config.OPENING_INSTRUCTION}]
             + [{"role": m["role"], "content": m["content"]} for m in history])
 
@@ -221,6 +290,7 @@ def show_page(request: Request, restart: int = 0):
         ctx.update(task_no=task_no, post=config.POSTS[task["post_id"]], task=task)
         if page == "E":
             ctx["messages"] = get_messages(p["pid"], task_no)
+            ctx["max_user_messages"] = config.MAX_USER_MESSAGES
 
     template = {
         "consent": "consent.html", "A": "pre_survey.html", "B": "post_intro.html",
@@ -254,9 +324,9 @@ async def next_page(request: Request):
         elif page in ("C", "F"):
             prefix = "pre" if page == "C" else "post"
             conn.execute(
-                f"UPDATE tasks SET {prefix}_stance=?, {prefix}_confidence=?, {prefix}_reply=? "
+                f"UPDATE tasks SET {prefix}_stance=?, {prefix}_certainty=?, {prefix}_reply=? "
                 "WHERE pid=? AND task_no=?",
-                (form["stance"], int(form["confidence"]), form["reply"].strip(), pid, task_no))
+                (form["stance"], int(form["certainty"]), form["reply"].strip(), pid, task_no))
         elif page == "E":
             n_user = conn.execute(
                 "SELECT COUNT(*) FROM messages WHERE pid=? AND task_no=? AND role='user'",
@@ -299,8 +369,8 @@ def opening(request: Request):
         return {"reply": history[0]["content"]}
     try:
         reply, latency = call_llm(build_llm_messages(get_task(pid, task_no), []))
-    except Exception:
-        return JSONResponse({"error": "The chatbot is not responding. Please refresh the page."},
+    except Exception as e:
+        return JSONResponse({"error": llm_error_message(e) + " (Refresh the page to retry.)"},
                             status_code=502)
     save_message(pid, task_no, "assistant", reply, latency)
     return {"reply": reply}
@@ -328,14 +398,36 @@ def chat(request: Request, body: ChatIn):
             conn.execute("UPDATE tasks SET first_msg_agree=? WHERE pid=? AND task_no=?",
                          (body.first_msg_agree, pid, task_no))
 
-    history = list(get_messages(pid, task_no)) + [{"role": "user", "content": text}]
+    history = list(get_messages(pid, task_no))
+    if sum(1 for m in history if m["role"] == "user") >= config.MAX_USER_MESSAGES:
+        return JSONResponse({"error": "You have reached the message limit. Please click End chat."},
+                            status_code=400)
+    history.append({"role": "user", "content": text})
     try:
         reply, latency = call_llm(build_llm_messages(task, history))
-    except Exception:
-        return JSONResponse({"error": "The chatbot is not responding. Please try again."},
-                            status_code=502)
+    except Exception as e:
+        return JSONResponse({"error": llm_error_message(e)}, status_code=502)
     # Save both only after a successful reply, so every user message has an answer.
     save_message(pid, task_no, "user", text)
     save_message(pid, task_no, "assistant", reply, latency)
     n_user = sum(1 for m in history if m["role"] == "user")
     return {"reply": reply, "user_turns": n_user}
+
+
+if __name__ == "__main__":
+    import argparse
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Run the chatbot study server.")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--ollama", action="store_true", help="use local Ollama (default)")
+    backend.add_argument("--gemini", action="store_true", help="use the Gemini API (key in the LLM_API_KEY env variable)")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--reload", action="store_true", help="auto-restart on code changes")
+    args = parser.parse_args()
+
+    # uvicorn re-imports this file as "main", so pass the choice through the environment.
+    os.environ["LLM_BACKEND"] = "gemini" if args.gemini else "ollama"
+    uvicorn.run("main:app", host=args.host, port=args.port, reload=args.reload)
