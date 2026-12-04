@@ -264,7 +264,7 @@ def build_llm_messages(task, history):
     """System prompt + hidden opening instruction + the conversation so far."""
     # Empty history = generating the opening message.
     return ([{"role": "system", "content": system_prompt(task, opening=not history)},
-             {"role": "user", "content": config.OPENING_INSTRUCTION}]
+             {"role": "user", "content": config.OPENING_INSTRUCTION.format(reply=task["pre_reply"])}]
             + [{"role": m["role"], "content": m["content"]} for m in history])
 
 
