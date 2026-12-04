@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 import config
 
-DB_PATH = "study.db"
+DB_PATH = os.environ.get("DB_PATH", "app.db")
 
 STEPS = ["consent", "A",
          "B1", "C1", "D1", "E1", "F1", "G1",
