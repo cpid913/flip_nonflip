@@ -53,14 +53,7 @@ templates = Jinja2Templates(directory="pages")
 # ---------------------------------------------------------------------------
 # Database
 # ---------------------------------------------------------------------------
-def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-with db() as conn:
-    conn.executescript("""
+SCHEMA = """
     CREATE TABLE IF NOT EXISTS participants (
         pid            TEXT PRIMARY KEY,   -- P001, P002, ...
         session        TEXT UNIQUE,        -- browser cookie
@@ -104,7 +97,16 @@ with db() as conn:
         step         TEXT,
         submitted_at TEXT                  -- when the participant left this page
     );
-    """)
+"""
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    # Create any missing tables on every connection, so the server keeps working
+    # even if the database file is deleted or replaced while it is running.
+    conn.executescript(SCHEMA)
+    return conn
 
 
 def now():
