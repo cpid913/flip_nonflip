@@ -2,14 +2,15 @@
 {% extends "base.html" %}
 {% from "macros.html" import show_post, radio_row, NUM_7 %}
 {% block content %}
+{% if step[0] == "F" %}
+<p class="notice"><strong>Final response.</strong> You've finished your conversation with the chatbot.
+   Please read the post again and answer the same questions one more time.
+   Your answers can be the same as before or different.</p>
+{% endif %}
 {{ show_post(post) }}
 
 <form method="post" action="/next" class="gated">
   <input type="hidden" name="step" value="{{ step }}">
-
-  {% if step[0] == "F" %}
-  <p class="notice">Your answers below will be recorded as your final responses for this post:</p>
-  {% endif %}
 
   <fieldset>
     <legend>How would you respond to the author?</legend>
