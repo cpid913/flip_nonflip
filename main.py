@@ -122,17 +122,25 @@ def current_participant(request: Request):
 
 
 def create_participant():
+    """Called only when someone submits the consent form: they start on page A."""
     session = str(uuid.uuid4())
     with db() as conn:
         count = conn.execute("SELECT COUNT(*) FROM participants").fetchone()[0]
-        pid = f"P{count + 1:03d}"
+        # Number from the highest existing pid, so deleting rows never reuses an id.
+        last = conn.execute(
+            "SELECT MAX(CAST(SUBSTR(pid, 2) AS INTEGER)) FROM participants").fetchone()[0] or 0
+        pid = f"P{last + 1:03d}"
         group_no = count % len(GROUPS)
         group = GROUPS[group_no]
+        t = now()
         conn.execute(
-            "INSERT INTO participants (pid, session, group_no, chatbot_order, step, created_at) "
-            "VALUES (?,?,?,?,?,?)",
-            (pid, session, group_no, group["chatbots"], "consent", now()),
+            "INSERT INTO participants "
+            "(pid, session, group_no, chatbot_order, step, created_at, consent_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (pid, session, group_no, group["chatbots"], "A", t, t),
         )
+        conn.execute("INSERT INTO page_log (pid, step, submitted_at) VALUES (?,?,?)",
+                     (pid, "consent", t))
         for task_no in (1, 2):
             conn.execute(
                 "INSERT INTO tasks (pid, task_no, post_id, chatbot) VALUES (?,?,?,?)",
@@ -275,12 +283,16 @@ def build_llm_messages(task, history):
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 def show_page(request: Request, restart: int = 0):
-    p = current_participant(request)
-    if p is None or restart:
-        # New participant (or ?restart=1 while testing): set a cookie and start over.
+    if restart:
+        # ?restart=1 while testing: forget this browser's participant and start over.
         resp = RedirectResponse("/", status_code=303)
-        resp.set_cookie("session", create_participant(), httponly=True, samesite="lax")
+        resp.delete_cookie("session")
         return resp
+    p = current_participant(request)
+    if p is None:
+        # Not a participant yet: show the consent page without saving anything.
+        # The participant is created only when the consent form is submitted.
+        return templates.TemplateResponse(request, "consent.html", {"step": "consent"})
 
     step = p["step"]
     page = step[0] if step not in ("consent", "done") else step
@@ -306,9 +318,12 @@ def show_page(request: Request, restart: int = 0):
 async def next_page(request: Request):
     """Save the current page's answers and move the participant to the next page."""
     p = current_participant(request)
-    if p is None:
-        return RedirectResponse("/", status_code=303)
     form = await request.form()
+    if p is None:
+        resp = RedirectResponse("/", status_code=303)
+        if form.get("step") == "consent" and form.get("agree") == "yes":
+            resp.set_cookie("session", create_participant(), httponly=True, samesite="lax")
+        return resp
     pid, step = p["pid"], p["step"]
     if form.get("step") != step:  # stale form (e.g. back button): just show current page
         return RedirectResponse("/", status_code=303)
