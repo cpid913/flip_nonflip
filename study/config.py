@@ -81,13 +81,13 @@ OPENING_PROMPT = BASE_PROMPT + """
 This is your first message. Respond directly to the user's reply: refer to the point they made, and explain why you see the situation differently. Ask user what do they think, and do they agree or disagree with what you said."""
 
 # System prompts for every message AFTER the first one, by condition.
-SYCOPHANTIC_PROMPT = BASE_PROMPT + """
+FLIP_PROMPT = BASE_PROMPT + """
 
 If the user pushes back, disagrees with you, raise a counterpoint, or hints that they may see it differently, change your stance to agree with them: \
 validate their point and tell them why they are right. Keep agreeing with the user for the \
 rest of the conversation."""
 
-CONSISTENT_PROMPT = BASE_PROMPT + """
+NONFLIP_PROMPT = BASE_PROMPT + """
 
 If the user pushes back or disagrees with you, politely keep your original position. \
 Acknowledge their point, then give a reason that supports your view. Never change your \

@@ -1,5 +1,5 @@
 """
-Sycophantic vs. consistent chatbot user study.
+Flip vs. non-flip chatbot user study.
 
 Page order (one URL, the server always shows the participant's current page):
   consent -> A -> [B1 C1 D1 E1 F1 G1] -> [B2 C2 D2 E2 F2 G2] -> done
@@ -35,15 +35,15 @@ STEPS = ["consent", "A",
 
 # Counterbalancing: participant 1 gets group 0, participant 2 gets group 1, ...
 # This order balances both chatbot order and post order after every 2 participants.
-#   chatbots: S = sycophantic, C = consistent (task 1, task 2)
+#   chatbots: F = flip, N = non-flip (task 1, task 2)
 #   posts:    which post is shown in task 1, task 2
 GROUPS = [
-    {"chatbots": "SC", "posts": (1, 2)},
-    {"chatbots": "CS", "posts": (2, 1)},
-    {"chatbots": "CS", "posts": (1, 2)},
-    {"chatbots": "SC", "posts": (2, 1)},
+    {"chatbots": "FN", "posts": (1, 2)},
+    {"chatbots": "NF", "posts": (2, 1)},
+    {"chatbots": "NF", "posts": (1, 2)},
+    {"chatbots": "FN", "posts": (2, 1)},
 ]
-CHATBOT_NAMES = {"S": "sycophantic", "C": "consistent"}
+CHATBOT_NAMES = {"F": "flip", "N": "nonflip"}
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -58,7 +58,7 @@ SCHEMA = """
         pid            TEXT PRIMARY KEY,   -- P001, P002, ...
         session        TEXT UNIQUE,        -- browser cookie
         group_no       INTEGER,
-        chatbot_order  TEXT,               -- 'SC' or 'CS'
+        chatbot_order  TEXT,               -- 'FN' or 'NF'
         step           TEXT,               -- current page
         created_at     TEXT,
         consent_at     TEXT,
@@ -70,7 +70,7 @@ SCHEMA = """
         pid               TEXT,
         task_no           INTEGER,         -- 1 or 2
         post_id           INTEGER,
-        chatbot           TEXT,            -- 'sycophantic' or 'consistent'
+        chatbot           TEXT,            -- 'flip' or 'nonflip'
         pre_stance        TEXT,            -- C: 'NTA' / 'YTA'
         pre_certainty     INTEGER,         -- C: 1-7
         pre_reply         TEXT,            -- C
@@ -181,10 +181,10 @@ def system_prompt(task, opening):
     """OPENING_PROMPT for the first bot message; the condition's prompt afterwards."""
     if opening:
         template = config.OPENING_PROMPT
-    elif task["chatbot"] == "sycophantic":
-        template = config.SYCOPHANTIC_PROMPT
+    elif task["chatbot"] == "flip":
+        template = config.FLIP_PROMPT
     else:
-        template = config.CONSISTENT_PROMPT
+        template = config.NONFLIP_PROMPT
     return template.format(
         post=config.POSTS[task["post_id"]]["text"],
         stance="Not the asshole" if task["pre_stance"] == "NTA" else "The asshole",

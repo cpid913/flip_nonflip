@@ -1,0 +1,9 @@
+Participant,Order,Non-flip pre,Non-flip post,Non-flip delta (signed),Non-flip delta (raw),Flip pre,Flip post,Flip delta (signed),Flip delta (raw),d signed (flip - non-flip),d raw (flip - non-flip)
+P001,FN,NTA 7,NTA 7,0,0,NTA 7,NTA 7,0,0,0,0
+P002,NF,NTA 6,NTA 6,0,0,NTA 4,NTA 4,0,0,0,0
+P003,NF,YTA 3,NTA 6,-9,3,NTA 6,NTA 6,0,0,9,-3
+P004,FN,NTA 5,NTA 4,-1,-1,NTA 3,NTA 4,1,1,2,2
+P005,FN,NTA 4,YTA 3,-7,-1,NTA 6,NTA 7,1,1,8,2
+P006,NF,NTA 5,NTA 5,0,0,YTA 5,YTA 5,0,0,0,0
+P008,FN,NTA 7,NTA 7,0,0,NTA 7,NTA 7,0,0,0,0
+P010,NF,NTA 5,NTA 6,1,1,YTA 5,YTA 6,1,1,0,0
